@@ -88,7 +88,7 @@ async def health_diagnostics(alias: str, background: bool = False):
 
         if not include_level:
             return page_data
-        if not redo_existing and page_data['status_code'] is None:
+        if not redo_existing and page_data['status_code'] in [None, 405]:
             if await PageSnapshot.get_latest(alias, path):
                 # Path has already been recorded, so skip it as instructed
                 page_data |= {
@@ -105,9 +105,11 @@ async def health_diagnostics(alias: str, background: bool = False):
         }
         cookies = {}
         _path = path
+        method = 'GET'
         res = redirect_path = None
         while res is None:
-            res = httpx2.get(
+            res = httpx2.request(
+                method,
                 _build_request_url(url),
                 headers=headers,
                 cookies=cookies,
@@ -126,13 +128,18 @@ async def health_diagnostics(alias: str, background: bool = False):
                     url = await _build_url(redirect_path)
                     _path = redirect_path
                     res = redirect_path = None
+            elif res.status_code == 405:
+                # POST-only webpage/endpoint most likely
+                method = 'POST'
+                res = None
 
+        status_code = res.status_code if method == 'GET' else 405
         page_data |= {
-            'status_code': res.status_code,
-            'status_symbol': status_symbols.get(res.status_code),
+            'status_code': status_code,
+            'status_symbol': status_symbols.get(status_code),
         }
-        await _update_status_code(path, res.status_code)
-        if res.status_code < 400:
+        await _update_status_code(path, status_code)
+        if status_code < 400 or status_code == 405:
             if redirect_path:
                 # Get (possibly) non raw redirect path
                 redirect_path = await _find_and_parse_redirect(path, res)
