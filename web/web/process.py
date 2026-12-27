@@ -252,6 +252,16 @@ class _PathHandler:
             ph_to = await cls.build(self.user, full_location, None)
             if ph_to and ph_to.riddle_alias == self.riddle_alias:
                 self.short_run = is_trivial_redirect(self.path, ph_to.path)
+            if full_location.endswith((
+                '/404.htm',
+                '/404.html',
+                '/404.php',
+                '/404error.html',
+                '/fourohfour.htm',
+                '/indeterminate/',
+            )):
+                # Two-step 404 (e.g. eu5.org, fc2.com, freehostia.com)
+                self.short_run = True
 
         if not self.short_run and status_code is not None:
             # Valid non-trivial path; format it in accordance to the guidelines
